@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { extract, makeDoc } from './extract'
 import { listDocs, saveDoc, putDoc, removeDoc, clearDocs } from './db'
 import { SAMPLES } from './samples'
+import Setup from './Setup.jsx'
 
 const OFFLINE = 'You are offline. You can listen to downloaded podcasts.'
 const NAV = [['home', '🏠', 'Home'], ['downloads', '⬇️', 'My Downloads'], ['library', '📚', 'Library'], ['how', '❓', 'How It Works']]
@@ -28,6 +29,10 @@ function Home({ doc, setDoc }) {
   const [busy, setBusy] = useState(false)
 
   async function keep(next) {
+    try { // keep saved choices when the same sample is opened again
+      const old = (await listDocs()).find(d => d.id === next.id)
+      if (old?.setup) next = { ...next, setup: old.setup }
+    } catch { /* the save below reports storage problems */ }
     setDoc(next)
     try { await saveDoc(next); setStatus('Saved to Library.') }
     catch { setStatus('Read successfully, but your device couldn’t save it. Free some storage.') }
@@ -65,16 +70,22 @@ function Home({ doc, setDoc }) {
       </div>
       {status && <p role="status" className="font-bold text-brand">{status}</p>}
       {doc && <Details doc={doc} />}
+      {doc && <Setup key={doc.id} doc={doc} onChange={setDoc} />}
     </>
   )
 }
 
-function Library() {
+function Library({ current, setCurrent }) {
   const [docs, setDocs] = useState(null)
   const [open, setOpen] = useState(null)
   const [error, setError] = useState('')
   const load = () => listDocs().then(setDocs).catch(() => { setDocs([]); setError('Your browser is blocking storage.') })
   useEffect(() => { load() }, [])
+  // Keep the Home copy in step, so it can't overwrite newer changes
+  const sync = next => {
+    setDocs(list => list.map(d => d.id === next.id ? next : d))
+    if (current?.id === next.id) setCurrent(next)
+  }
   const act = work => work().then(load).catch(() => setError('That change couldn’t be saved.'))
 
   return (
@@ -88,13 +99,13 @@ function Library() {
           <p className="text-sm">{d.words.toLocaleString()} words, {d.language}</p>
           <div className="mt-2 flex gap-4 font-bold text-brand">
             <button onClick={() => setOpen(open === d.id ? null : d.id)}>{open === d.id ? 'Close' : 'Open'}</button>
-            <button onClick={() => { const name = window.prompt('New name', d.name)?.trim(); if (name) act(() => putDoc({ ...d, name })) }}>Rename</button>
-            <button onClick={() => window.confirm(`Delete ${d.name}?`) && act(() => removeDoc(d.id))}>Delete</button>
+            <button onClick={() => { const name = window.prompt('New name', d.name)?.trim(); if (name) { sync({ ...d, name }); act(() => putDoc({ ...d, name })) } }}>Rename</button>
+            <button onClick={() => window.confirm(`Delete ${d.name}?`) && (current?.id === d.id && setCurrent(null), act(() => removeDoc(d.id)))}>Delete</button>
           </div>
-          {open === d.id && <div className="mt-3 rounded-xl bg-white"><Details doc={d} /></div>}
+          {open === d.id && <div className="mt-3 flex flex-col gap-3 rounded-xl bg-white p-2"><Details doc={d} /><Setup doc={d} onChange={sync} /></div>}
         </section>
       ))}
-      {docs?.length > 0 && <button className={button} onClick={() => window.confirm('Delete every document?') && act(clearDocs)}>Clear all</button>}
+      {docs?.length > 0 && <button className={button} onClick={() => window.confirm('Delete every document?') && (setCurrent(null), act(clearDocs))}>Clear all</button>}
     </>
   )
 }
@@ -144,7 +155,7 @@ export default function App() {
         <a href="#settings" aria-label="Settings" className="text-2xl">⚙️</a>
       </header>
       {!online && <p role="status" className="rounded-xl bg-brand p-3 font-bold text-white">{OFFLINE}</p>}
-      {page === 'library' ? <Library /> : page === 'settings' ? <Settings />
+      {page === 'library' ? <Library current={doc} setCurrent={setDoc} /> : page === 'settings' ? <Settings />
         : page === 'downloads' ? <><h2 className={title}>My Downloads</h2><p className={card}>No downloaded podcasts yet.</p></>
         : page === 'how' ? <><h2 className={title}>How It Works</h2>
             <ol className={`${card} list-decimal pl-8`}><li>Upload your notes or try a sample.</li><li>Check the page count, words, language and preview.</li><li>Find it again in Library.</li></ol>
