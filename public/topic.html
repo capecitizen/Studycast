@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studycast Topic Podcast</title>
+<style>
+body{font-family:Arial,sans-serif;max-width:800px;margin:auto;padding:20px;background:#111;color:#fff}
+input,select,button{width:100%;padding:14px;margin:8px 0;font-size:17px;border-radius:10px;border:0;box-sizing:border-box}
+button{background:#22c55e;color:#fff;font-weight:bold;cursor:pointer}
+#stop{background:#ef4444}
+#out{white-space:pre-wrap;background:#1f2937;padding:18px;border-radius:12px;line-height:1.7;margin-top:16px}
+label{font-weight:bold}
+</style>
+</head>
+<body>
+<h1>Topic Podcast</h1>
+<p>Type any topic. Chinese chunks, English explanations, HSK4/5 grammar.</p>
+<label>Topic</label>
+<input id="topic" placeholder="Example: talk about work pressure">
+<label>Podcast language</label>
+<select id="language">
+<option>English</option><option>Chinese</option><option>French</option>
+<option>Spanish</option><option>Twi</option>
+</select>
+<label>Level</label>
+<select id="level"><option>HSK4</option><option>HSK5</option><option>HSK3</option></select>
+<button id="gen">Generate Podcast</button>
+<button id="play">Play Voice Free</button>
+<button id="stop">Stop Voice</button>
+<div id="out">Your podcast will appear here.</div>
+<script>
+const SUPABASE_URL = "https://zlgadufeqebyxiwtmttl.supabase.co";
+const ANON_KEY = "sb_publishable_z8rt65phaZ_1cIrTOfvYJQ_-lWKaMJ9";
+let podcastText = "";
+document.getElementById("gen").onclick = async () => {
+  const topic = document.getElementById("topic").value.trim();
+  const language = document.getElementById("language").value;
+  const level = document.getElementById("level").value;
+  const out = document.getElementById("out");
+  if (!topic) { out.textContent = "Type a topic first."; return; }
+  out.textContent = "Generating... wait 10-20 seconds";
+  try {
+    const res = await fetch(SUPABASE_URL + "/functions/v1/generate-podcast", {
+      method: "POST",
+      headers: {"Content-Type":"application/json","apikey":ANON_KEY,"Authorization":"Bearer " + ANON_KEY},
+      body: JSON.stringify({topic, language, level})
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || JSON.stringify(data));
+    podcastText = data.podcast;
+    out.textContent = podcastText;
+  } catch(e) { out.textContent = "ERROR: " + e.message; }
+};
+document.getElementById("play").onclick = () => {
+  if (!podcastText) return alert("Generate podcast first");
+  speechSynthesis.cancel();
+  podcastText.split("\n").forEach(line => {
+    const clean = line.replace(/[#*_`]/g,"").trim();
+    if (!clean) return;
+    const u = new SpeechSynthesisUtterance(clean);
+    u.lang = /[\u4e00-\u9fff]/.test(clean) ? "zh-CN" : "en-US";
+    u.rate = 0.85;
+    speechSynthesis.speak(u);
+  });
+};
+document.getElementById("stop").onclick = () => speechSynthesis.cancel();
+</script>
+</body>
+</html>
