@@ -11,40 +11,39 @@ button{background:#22c55e;color:#fff;font-weight:bold;cursor:pointer}
 #stop{background:#ef4444}
 #out{white-space:pre-wrap;background:#1f2937;padding:18px;border-radius:12px;line-height:1.7;margin-top:16px}
 label{font-weight:bold}
+audio{width:100%;margin-top:14px}
 </style>
 </head>
 <body>
 <h1>Topic Podcast</h1>
-<p>Type any topic. Chinese chunks, English explanations, HSK4/5 grammar.</p>
+<p>Type any topic. Two hosts discuss it, Chinese chunks, English explanations, HSK4/5 grammar.</p>
 <label>Topic</label>
-<input id="topic" placeholder="Example: talk about work pressure">
+<input id="topic" placeholder="Example: dating in China">
 <label>Podcast language</label>
-<select id="language">
-<option>English</option><option>Chinese</option><option>French</option>
-<option>Spanish</option><option>Twi</option>
-</select>
+<select id="language"><option>English</option><option>Chinese</option><option>French</option><option>Spanish</option><option>Twi</option></select>
 <label>Level</label>
 <select id="level"><option>HSK4</option><option>HSK5</option><option>HSK3</option></select>
 <button id="gen">Generate Podcast</button>
-<button id="play">Play Voice Free</button>
+<button id="play">Create Real Podcast Voice</button>
 <button id="stop">Stop Voice</button>
+<audio id="player" controls></audio>
 <div id="out">Your podcast will appear here.</div>
 <script>
-const SUPABASE_URL = "https://zlgadufeqebyxiwtmttl.supabase.co";
-const ANON_KEY = "sb_publishable_z8rt65phaZ_1cIrTOfvYJQ_-lWKaMJ9";
+const SUPABASE_URL = "https://klyqoduhgagqswjdbzuy.supabase.co";
+const ANON_KEY = "sb_publishable_Sk4bJbTtxKX4wS8N8E9wQw_GZ3L7a5X";
 let podcastText = "";
+const out = document.getElementById("out");
+const player = document.getElementById("player");
+
 document.getElementById("gen").onclick = async () => {
   const topic = document.getElementById("topic").value.trim();
-  const language = document.getElementById("language").value;
-  const level = document.getElementById("level").value;
-  const out = document.getElementById("out");
   if (!topic) { out.textContent = "Type a topic first."; return; }
-  out.textContent = "Generating... wait 10-20 seconds";
+  out.textContent = "Generating script... wait 10-20 seconds";
   try {
     const res = await fetch(SUPABASE_URL + "/functions/v1/generate-podcast", {
       method: "POST",
       headers: {"Content-Type":"application/json","apikey":ANON_KEY,"Authorization":"Bearer " + ANON_KEY},
-      body: JSON.stringify({topic, language, level})
+      body: JSON.stringify({topic, language: document.getElementById("language").value, level: document.getElementById("level").value})
     });
     const data = await res.json();
     if (!res.ok || data.error) throw new Error(data.error || JSON.stringify(data));
@@ -52,24 +51,40 @@ document.getElementById("gen").onclick = async () => {
     out.textContent = podcastText;
   } catch(e) { out.textContent = "ERROR: " + e.message; }
 };
-document.getElementById("play").onclick = () => {
+
+function pcmToWav(base64) {
+  const raw = atob(base64);
+  const pcm = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) pcm[i] = raw.charCodeAt(i);
+  const buffer = new ArrayBuffer(44 + pcm.length);
+  const v = new DataView(buffer);
+  const write = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  write(0, "RIFF"); v.setUint32(4, 36 + pcm.length, true); write(8, "WAVEfmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 24000, true); v.setUint32(28, 48000, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  write(36, "data"); v.setUint32(40, pcm.length, true);
+  new Uint8Array(buffer, 44).set(pcm);
+  return new Blob([buffer], {type: "audio/wav"});
+}
+
+document.getElementById("play").onclick = async () => {
   if (!podcastText) return alert("Generate podcast first");
-  speechSynthesis.cancel();
-  let turn = 0;
-  podcastText.split("\n").forEach(line => {
-    let clean = line.replace(/[#*_`]/g,"").trim();
-    if (!clean) return;
-        if (/^\(.*\)$/.test(clean)) return;
-    clean = clean.replace(/\([^)]*\)/g, "").trim();
-    if (!clean) return;
-    const u = new SpeechSynthesisUtterance(clean);
-    u.lang = /[\u4e00-\u9fff]/.test(clean) ? "zh-CN" : "en-US";
-    u.rate = 0.72;
-    u.pitch = (turn++ % 2 === 0) ? 1.15 : 0.75;
-    speechSynthesis.speak(u);
-  });
+  out.textContent = "Creating real two-host voice... wait 20-40 seconds\n\n" + podcastText;
+  try {
+    const res = await fetch(SUPABASE_URL + "/functions/v1/generate-voice", {
+      method: "POST",
+      headers: {"Content-Type":"application/json","apikey":ANON_KEY,"Authorization":"Bearer " + ANON_KEY},
+      body: JSON.stringify({text: podcastText})
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || JSON.stringify(data));
+    player.src = URL.createObjectURL(pcmToWav(data.audio));
+    out.textContent = podcastText;
+    await player.play();
+  } catch(e) { out.textContent = "VOICE ERROR: " + e.message + "\n\n" + podcastText; }
 };
-document.getElementById("stop").onclick = () => speechSynthesis.cancel();
+document.getElementById("stop").onclick = () => { player.pause(); player.currentTime = 0; };
 </script>
 </body>
 </html>
