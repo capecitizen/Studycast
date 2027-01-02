@@ -56,7 +56,10 @@ document.getElementById("play").onclick = () => {
   if (!podcastText) return alert("Generate podcast first");
   speechSynthesis.cancel();
   podcastText.split("\n").forEach(line => {
-    const clean = line.replace(/[#*_`]/g,"").trim();
+    let clean = line.replace(/[#*_`]/g,"").trim();
+    if (!clean) return;
+        if (/^\(.*\)$/.test(clean)) return;
+    clean = clean.replace(/\([^)]*\)/g, "").trim();
     if (!clean) return;
     const u = new SpeechSynthesisUtterance(clean);
     u.lang = /[\u4e00-\u9fff]/.test(clean) ? "zh-CN" : "en-US";
