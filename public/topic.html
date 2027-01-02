@@ -55,6 +55,7 @@ document.getElementById("gen").onclick = async () => {
 document.getElementById("play").onclick = () => {
   if (!podcastText) return alert("Generate podcast first");
   speechSynthesis.cancel();
+  let turn = 0;
   podcastText.split("\n").forEach(line => {
     let clean = line.replace(/[#*_`]/g,"").trim();
     if (!clean) return;
@@ -63,7 +64,8 @@ document.getElementById("play").onclick = () => {
     if (!clean) return;
     const u = new SpeechSynthesisUtterance(clean);
     u.lang = /[\u4e00-\u9fff]/.test(clean) ? "zh-CN" : "en-US";
-    u.rate = 0.85;
+    u.rate = 0.72;
+    u.pitch = (turn++ % 2 === 0) ? 1.15 : 0.75;
     speechSynthesis.speak(u);
   });
 };
